@@ -18,10 +18,7 @@ jobs:
           role-to-assume: ${{ secrets.ROLE_TO_ASSUME }}
           aws-region: ${{ secrets.AWS_REGION }}
 
-      - name: Download Jekyll source
-        env:
-          BUCKET_PROJECT: ${{ secrets.BUCKET_PROJECT }}
-          SOURCE_FILE: ${{ secrets.SOURCE_FILE }}        
+      - name: Download Jekyll source        
         run: aws s3 cp s3://${{ secrets.BUCKET_PROJECT }}/${{ secrets.SOURCE_FILE }} - | tar -xz
 
       - name: Setup Pages
