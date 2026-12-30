@@ -5,21 +5,35 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write # Required for both AWS OIDC and GitHub Pages deployment
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # Required for AWS OIDC
     steps:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.ROLE_TO_ASSUME }}
           aws-region: ${{ secrets.AWS_REGION }}
+          mask-aws-account-id: true
 
-      - name: Download Jekyll source        
-        run: aws s3 cp s3://${{ secrets.BUCKET_PROJECT }}/${{ secrets.SOURCE_FILE }} - | tar -xz
+      - name: Download and extract Jekyll source
+        shell: bash
+        env:
+          SOURCE_FILE: ${{ secrets.SOURCE_FILE }}
+        run: |
+          set -euo pipefail
+          mkdir -p ./src
+          aws s3 cp "s3://${{ secrets.BUCKET_PROJECT }}/${SOURCE_FILE}" - --no-progress | tar -xz -C ./src
+          test -f "./src/_config.yml"
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
@@ -27,18 +41,25 @@ jobs:
       - name: Build with Jekyll
         uses: actions/jekyll-build-pages@v1
         with:
-          source: ./
+          source: ./src
           destination: ./_site
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
+        with:
+          path: ./_site
+          retention-days: 1
 
   deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: build
+    permissions:
+      pages: write
+      id-token: write # Required for GitHub Pages deployment
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
